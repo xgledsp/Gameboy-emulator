@@ -11,6 +11,12 @@ public:
 
     uint8_t read(uint16_t addr);
     void write(uint16_t addr, uint8_t value);
+    
+    uint8_t getIe();
+    void setIe(uint8_t v);
+    
+    uint8_t getIf();
+    void setIf(uint8_t v)
 
 private:
     Cartridge& cart_;
@@ -20,8 +26,9 @@ private:
     std::array<uint8_t, 0x007F> hram_{}; // 0xFF80–0xFFFE
 
     uint8_t ie_ = 0; //Interupt
+    uint8_t if_ = 0; //Interupt flag
 
-
+    
     //extra line
     //We hebben de andere memory adressen nog niet nodig.
     //VRAM en AOM zitten in de PPU class
