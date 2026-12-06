@@ -11,12 +11,12 @@ public:
 
     uint8_t read(uint16_t addr);
     void write(uint16_t addr, uint8_t value);
-    
+
     uint8_t getIe();
     void setIe(uint8_t v);
     
     uint8_t getIf();
-    void setIf(uint8_t v)
+    void setIf(uint8_t v);
 
 private:
     Cartridge& cart_;
