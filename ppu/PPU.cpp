@@ -96,4 +96,96 @@ void PPU::writeRegister(uint16_t addr, uint8_t value) {
     updateMode();
 }
 
+//LCD timing :)
+
+void PPU::tick(uint32_t cycles) {
+    if ((lcdc_ & 0x80) == 0)
+        return;
+
+    modeCycles_ += cycles;
+
+    while (true) {
+        uint8_t mode = getMode();
+
+        uint32_t duration = 0;
+
+        switch (mode) {
+            case 2: duration = 80;  break;  // OAM
+            case 3: duration = 172; break;  // Drawing
+            case 0: duration = 204; break;  // HBlank
+            case 1: duration = 456; break;  // VBlank
+        }
+
+        if (modeCycles_ < duration)
+            break;
+
+        modeCycles_ -= duration;
+
+        if (mode == 2 || mode == 3) {
+            //scanline modes
+            updateMode();
+        }
+        else if (mode == 0) {
+            ++ly_;
+
+            if (ly_ == 144) {
+                //vul VBlank in
+                stat_ = (stat_ & 0xFC) | 1;
+            }
+            else {
+                // Next visible scanline
+                stat_ = (stat_ & 0xFC) | 2;
+            }
+        }
+        else if (mode == 1) {
+            ++ly_;
+
+            if (ly_ > 153)
+                ly_ = 0;
+
+            if (ly_ < 144)
+                stat_ = (stat_ & 0xFC) | 2;
+        }
+
+        updateMode();
+    }
+}
+
+void PPU::updateMode() {
+    if ((lcdc_ & 0x80) == 0)
+        return;
+
+    uint8_t mode;
+
+    if (ly_ >= 144) {
+        mode = 1;
+    }
+    else if (modeCycles_ < 80) {
+        mode = 2;
+    }
+    else if (modeCycles_ < 252) {
+        mode = 3;
+    }
+    else {
+        mode = 0;
+    }
+
+    stat_ = (stat_ & 0xFC) | mode;
+
+    // belangrijke ly == lyc check
+    if (ly_ == lyc_)
+        stat_ |= 0x04;
+    else
+        stat_ &= ~0x04;
+}
+
+uint8_t PPU::getLY() const {
+    return ly_;
+}
+
+uint8_t PPU::getMode() const {
+    return stat_ & 0x03;
+}
+
+
 
