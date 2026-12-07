@@ -22,6 +22,10 @@ public:
     uint8_t getLY() const;
     uint8_t getMode() const;
 
+    void renderBackground();
+
+    const std::array<uint8_t, 160 * 144>& getFrameBuffer() const;
+
 private:
     std::array<uint8_t, 0x2000> vram_{};
     std::array<uint8_t, 0xA0> oam_{};
@@ -43,4 +47,8 @@ private:
     uint32_t modeCycles_ = 0;
 
     void updateMode();
+
+    std::array<uint8_t, 160 * 144> framebuffer_{};
+
+    uint8_t getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const;
 };

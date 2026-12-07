@@ -99,56 +99,23 @@ void PPU::writeRegister(uint16_t addr, uint8_t value) {
 //LCD timing :)
 
 void PPU::tick(uint32_t cycles) {
-    if ((lcdc_ & 0x80) == 0)
+    if ((lcdc_ & 0x80) == 0) {
         return;
+    }
 
     modeCycles_ += cycles;
 
-    while (true) {
-        uint8_t mode = getMode();
+    while (modeCycles_ >= 456) {
+        modeCycles_ -= 456;
 
-        uint32_t duration = 0;
+        ly_++;
 
-        switch (mode) {
-            case 2: duration = 80;  break;  // OAM
-            case 3: duration = 172; break;  // Drawing
-            case 0: duration = 204; break;  // HBlank
-            case 1: duration = 456; break;  // VBlank
+        if (ly_ > 153) {
+            ly_ = 0;
         }
-
-        if (modeCycles_ < duration)
-            break;
-
-        modeCycles_ -= duration;
-
-        if (mode == 2 || mode == 3) {
-            //scanline modes
-            updateMode();
-        }
-        else if (mode == 0) {
-            ++ly_;
-
-            if (ly_ == 144) {
-                //vul VBlank in
-                stat_ = (stat_ & 0xFC) | 1;
-            }
-            else {
-                // Next visible scanline
-                stat_ = (stat_ & 0xFC) | 2;
-            }
-        }
-        else if (mode == 1) {
-            ++ly_;
-
-            if (ly_ > 153)
-                ly_ = 0;
-
-            if (ly_ < 144)
-                stat_ = (stat_ & 0xFC) | 2;
-        }
-
-        updateMode();
     }
+
+    updateMode();
 }
 
 void PPU::updateMode() {
@@ -172,7 +139,7 @@ void PPU::updateMode() {
 
     stat_ = (stat_ & 0xFC) | mode;
 
-    // belangrijke ly == lyc check
+    // ly == lyc check
     if (ly_ == lyc_)
         stat_ |= 0x04;
     else
@@ -187,5 +154,102 @@ uint8_t PPU::getMode() const {
     return stat_ & 0x03;
 }
 
+uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const
+{
+    if (x >= 8 || y >= 8)
+    {
+        return 0;
+    }
+
+    int tileAddress;
+
+    // uitzoeken waar de tile begint. dan controlleert bit 4 van LCDC . 
+    if (lcdc_ & 0x10)
+    {
+        tileAddress = 0x8000 + tileNumber * 16;
+    }
+    else
+    {
+        int signedTileNumber = tileNumber;
+
+        if (signedTileNumber >= 128)
+        {
+            signedTileNumber -= 256;
+        }
+
+        tileAddress = 0x9000 + signedTileNumber * 16;
+    }
+
+    // rij heeft 2 bytes
+    int rowAddress = tileAddress + y * 2;
+
+    uint8_t lowByte = readVRAM(rowAddress);
+    uint8_t highByte = readVRAM(rowAddress + 1);
+
+    // links is bit 7, rechts is bit 0
+    int bitPosition = 7 - x;
+
+    uint8_t lowBit = (lowByte >> bitPosition) & 1;
+    uint8_t highBit = (highByte >> bitPosition) & 1;
+
+    return (highBit << 1) | lowBit;
+}
 
 
+void PPU::renderBackground()
+{
+    for (int y = 0; y < 144; y++)
+    {
+        for (int x = 0; x < 160; x++)
+        {
+            uint8_t colorIndex = 0;
+
+            // Background uitgeschakeld
+            if (lcdc_ & 0x01)
+            {
+                // Scrollpositie meenemen
+                int worldX = (x + scx_) & 0xFF;
+                int worldY = (y + scy_) & 0xFF;
+
+                int tileX = worldX / 8;
+                int tileY = worldY / 8;
+
+                // LCDC bit 3 kiest de background tilemap
+                int mapAddress;
+
+                if (lcdc_ & 0x08)
+                {
+                    mapAddress = 0x9C00;
+                }
+                else
+                {
+                    mapAddress = 0x9800;
+                }
+
+                int tileMapAddress =
+                    mapAddress + tileY * 32 + tileX;
+
+                uint8_t tileNumber = readVRAM(tileMapAddress);
+
+                int pixelX = worldX % 8;
+                int pixelY = worldY % 8;
+
+                colorIndex = getTilePixel(
+                    tileNumber,
+                    pixelX,
+                    pixelY
+                );
+            }
+
+            // grijstintjes :)
+            uint8_t shade = (bgp_ >> (colorIndex * 2)) & 0x03;
+
+            framebuffer_[y * 160 + x] = shade;
+        }
+    }
+}
+
+const std::array<uint8_t, 160 * 144>& PPU::getFrameBuffer() const
+{
+    return framebuffer_;
+}
