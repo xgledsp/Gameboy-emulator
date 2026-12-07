@@ -27,10 +27,4 @@ private:
 
     uint8_t ie_ = 0; //Interupt
     uint8_t if_ = 0; //Interupt flag
-
-    
-    //extra line
-    //We hebben de andere memory adressen nog niet nodig.
-    //VRAM en AOM zitten in de PPU class
-    //https://gbdev.io/pandocs/Memory_Map.html
 };
