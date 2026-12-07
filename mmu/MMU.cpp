@@ -96,6 +96,22 @@ void MMU::write(uint16_t addr, uint8_t value) {
         return;
     }
 
+    // DMA register (FF46)
+    //PPU, nu kan 160 bytes doorgestuurd worden. zodat PPU handeling kan doen (OAM)
+    if (addr == 0xFF46) {
+        ppu_.writeRegister(addr, value);
+
+        uint16_t sourceAddress = static_cast<uint16_t>(value) << 8;
+
+        for (int i = 0; i < 0xA0; i++) {
+            uint8_t data = read(sourceAddress + i);
+
+            ppu_.writeOAM(0xFE00 + i, data);
+        }
+
+        return;
+    }
+
     //https://gbdev.io/pandocs/Memory_Map.html#io-registers
     //LCD and DMG
     if (addr >= 0xFF40 && addr <= 0xFF4B) {

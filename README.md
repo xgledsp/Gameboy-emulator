@@ -22,4 +22,19 @@ HBlank is totale dots - mode 2 en 3: dus 456 - 252 = 204 dots
 
 totale dots per frame is totale dots x totale scanline per frame: 456 x 154 = 70224 dots per frame
 
+## start de main op met de ppu. dan start een venster op.
+g++ main.cpp window/Window.cpp ppu/PPU.cpp \
+           $(sdl2-config --cflags) \
+           -o gameboy \
+           -lSDL2
 
+
+## om pixels te testen vervang main met de pixeltest.cpp en run command.
+g++ pixeltest.cpp window/Window.cpp $(sdl2-config --cflags) -o pixeltest -lSDL2
+
+
+## huidige testmain met ppu link test
+g++ main.cpp window/Window.cpp ppu/PPU.cpp \
+$(sdl2-config --cflags) \
+-o ppu_test \
+-lSDL2
