@@ -1,4 +1,3 @@
-
 #include "PPU.h"
 
 PPU::PPU() = default;
@@ -21,7 +20,6 @@ void PPU::writeVRAM(uint16_t addr, uint8_t value) {
 }
 
 
-
 // OAM
 
 uint8_t PPU::readOAM(uint16_t addr) const {
@@ -39,7 +37,7 @@ void PPU::writeOAM(uint16_t addr, uint8_t value) {
 }
 
 
-//LCD registers
+// registers
 
 uint8_t PPU::readRegister(uint16_t addr) const {
     switch (addr) {
@@ -55,7 +53,7 @@ uint8_t PPU::readRegister(uint16_t addr) const {
         case 0xFF49: return obp1_;
         case 0xFF4A: return wy_;
         case 0xFF4B: return wx_;
-        default:     return 0xFF;
+        default: return 0xFF;
     }
 }
 
@@ -67,7 +65,7 @@ void PPU::writeRegister(uint16_t addr, uint8_t value) {
             if ((lcdc_ & 0x80) == 0) {
                 ly_ = 0;
                 modeCycles_ = 0;
-                stat_ = (stat_ & 0xFC);
+                stat_ &= 0xFC;
             }
             break;
 
@@ -77,7 +75,6 @@ void PPU::writeRegister(uint16_t addr, uint8_t value) {
 
         case 0xFF42: scy_ = value; break;
         case 0xFF43: scx_ = value; break;
-
 
         // LY is read-only
         case 0xFF44: break;
@@ -96,26 +93,44 @@ void PPU::writeRegister(uint16_t addr, uint8_t value) {
     updateMode();
 }
 
-//LCD timing :)
-
+//tick
+//interupts moeten aangepast worden naar connectie van CPU interupts!!! via memory
 void PPU::tick(uint32_t cycles) {
-    if ((lcdc_ & 0x80) == 0) {
+    if ((lcdc_ & 0x80) == 0)
         return;
-    }
 
-    modeCycles_ += cycles;
+    while (cycles > 0) {
+        uint32_t remaining = 456 - modeCycles_;
+        uint32_t step = (cycles < remaining) ? cycles : remaining;
 
-    while (modeCycles_ >= 456) {
-        modeCycles_ -= 456;
+        modeCycles_ += step;
+        cycles -= step;
 
-        ly_++;
+        updateMode();
 
-        if (ly_ > 153) {
-            ly_ = 0;
+        if (modeCycles_ >= 456) {
+            modeCycles_ = 0;
+            ly_++;
+
+            // scanline rendert als rij gecomplete is
+            if (ly_ <= 144) {
+                if (ly_ > 0)
+                    renderScanline();
+            }
+
+            // Start VBlank
+            if (ly_ == 144) {
+                interruptFlags_ |= 0x01;
+            }
+
+            // Frame afgerond :)
+            if (ly_ > 153) {
+                ly_ = 0;
+            }
+
+            updateMode();
         }
     }
-
-    updateMode();
 }
 
 void PPU::updateMode() {
@@ -137,14 +152,33 @@ void PPU::updateMode() {
         mode = 0;
     }
 
+    uint8_t oldMode = stat_ & 0x03;
+
     stat_ = (stat_ & 0xFC) | mode;
 
-    // ly == lyc check
+    // LY == LYC coincidence flag
     if (ly_ == lyc_)
         stat_ |= 0x04;
     else
         stat_ &= ~0x04;
+
+    // STAT interrupts
+    if (mode != oldMode) {
+        if (mode == 0 && (stat_ & 0x08))
+            interruptFlags_ |= 0x02;
+
+        if (mode == 1 && (stat_ & 0x10))
+            interruptFlags_ |= 0x02;
+
+        if (mode == 2 && (stat_ & 0x20))
+            interruptFlags_ |= 0x02;
+    }
+
+    if (ly_ == lyc_ && (stat_ & 0x40))
+        interruptFlags_ |= 0x02;
 }
+
+
 
 uint8_t PPU::getLY() const {
     return ly_;
@@ -154,8 +188,18 @@ uint8_t PPU::getMode() const {
     return stat_ & 0x03;
 }
 
-uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const
-{
+uint8_t PPU::getInterruptFlags() const {
+    return interruptFlags_;
+}
+
+void PPU::clearInterruptFlags(uint8_t flags) {
+    interruptFlags_ &= ~flags;
+}
+
+
+// tile
+
+uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const {
     if (x >= 8 || y >= 8)
     {
         return 0;
@@ -163,19 +207,15 @@ uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const
 
     int tileAddress;
 
-    // uitzoeken waar de tile begint. dan controlleert bit 4 van LCDC . 
-    if (lcdc_ & 0x10)
-    {
+    // uitzoeken waar de tile begint. dan controlleert bit 4 van LCDC
+    if (lcdc_ & 0x10) {
         tileAddress = 0x8000 + tileNumber * 16;
     }
-    else
-    {
+    else {
         int signedTileNumber = tileNumber;
 
         if (signedTileNumber >= 128)
-        {
             signedTileNumber -= 256;
-        }
 
         tileAddress = 0x9000 + signedTileNumber * 16;
     }
@@ -196,17 +236,18 @@ uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const
 }
 
 
-void PPU::renderBackground()
-{
-    for (int y = 0; y < 144; y++)
-    {
-        for (int x = 0; x < 160; x++)
-        {
+// render
+
+void PPU::renderBackground() {
+    for (int y = 0; y < 144; y++) {
+
+        for (int x = 0; x < 160; x++) {
+
             uint8_t colorIndex = 0;
 
             // Background uitgeschakeld
-            if (lcdc_ & 0x01)
-            {
+            if (lcdc_ & 0x01) {
+
                 // Scrollpositie meenemen
                 int worldX = (x + scx_) & 0xFF;
                 int worldY = (y + scy_) & 0xFF;
@@ -215,41 +256,245 @@ void PPU::renderBackground()
                 int tileY = worldY / 8;
 
                 // LCDC bit 3 kiest de background tilemap
-                int mapAddress;
-
-                if (lcdc_ & 0x08)
-                {
-                    mapAddress = 0x9C00;
-                }
-                else
-                {
-                    mapAddress = 0x9800;
-                }
+                int mapAddress = (lcdc_ & 0x08) ? 0x9C00 : 0x9800;
 
                 int tileMapAddress =
                     mapAddress + tileY * 32 + tileX;
 
                 uint8_t tileNumber = readVRAM(tileMapAddress);
 
-                int pixelX = worldX % 8;
-                int pixelY = worldY % 8;
-
                 colorIndex = getTilePixel(
                     tileNumber,
-                    pixelX,
-                    pixelY
+                    worldX % 8,
+                    worldY % 8
                 );
             }
 
             // grijstintjes :)
             uint8_t shade = (bgp_ >> (colorIndex * 2)) & 0x03;
-
             framebuffer_[y * 160 + x] = shade;
         }
     }
 }
 
-const std::array<uint8_t, 160 * 144>& PPU::getFrameBuffer() const
-{
+
+// Render one visible scanline
+// methode redelijk zelfde als background
+void PPU::renderScanline() {
+    if (ly_ >= 144)
+        return;
+
+    int y = ly_;
+
+    // Window is alleen actief wanneer: window en background enabled
+    bool windowEnabled =
+        (lcdc_ & 0x21) == 0x21 &&
+        y >= wy_ &&
+        wx_ <= 166;
+
+    // Window begint op schermpositie WX - 7 (is gewoon zo)
+    int windowStartX = static_cast<int>(wx_) - 7;
+
+    for (int x = 0; x < 160; x++) {
+        uint8_t colorIndex = 0;
+
+        bool useWindow =
+            windowEnabled &&
+            x >= windowStartX;
+
+        if (lcdc_ & 0x01) {
+            int worldX;
+            int worldY;
+            int mapAddress;
+
+            if (useWindow) {
+                // coordinaten window
+                worldX = x - windowStartX;
+                worldY = y - wy_;
+
+                mapAddress = (lcdc_ & 0x40)
+                    ? 0x9C00
+                    : 0x9800;
+            }
+            else {
+                worldX = (x + scx_) & 0xFF;
+                worldY = (y + scy_) & 0xFF;
+
+                // bit 3 kueze de background tilemap.
+                mapAddress = (lcdc_ & 0x08)
+                    ? 0x9C00
+                    : 0x9800;
+            }
+
+            //welke tile in de 32x32 tilemap is nodig
+            int tileX = worldX / 8;
+            int tileY = worldY / 8;
+
+            int tileMapAddress =
+                mapAddress + tileY * 32 + tileX;
+
+            uint8_t tileNumber = readVRAM(tileMapAddress);
+
+            // Pixelpositie binnen de 8x8 tile
+            int pixelX = worldX % 8;
+            int pixelY = worldY % 8;
+
+            colorIndex = getTilePixel(
+                tileNumber,
+                pixelX,
+                pixelY
+            );
+        }
+
+        // nog meer kleurtjes :)
+        uint8_t shade = (bgp_ >> (colorIndex * 2)) & 0x03;
+
+        int framebufferIndex = y * 160 + x;
+
+        framebuffer_[framebufferIndex] = shade;
+
+        // sprites gebruiken deze. onthouden van kleurtjes
+        bgColorIndices_[framebufferIndex] = colorIndex;
+    }
+
+    // Sprites worden boven de background/window getekend.
+    renderSpritesOnScanline(y);
+}
+
+
+//framebuffer
+
+const std::array<uint8_t, 160 * 144>& PPU::getFrameBuffer() const {
     return framebuffer_;
+}
+
+void PPU::renderSpritesOnScanline(int y) {
+    // is ingeschakeld
+    if ((lcdc_ & 0x02) == 0)
+        return;
+
+    //hoeveelheid pixels
+    int spriteHeight = (lcdc_ & 0x04) ? 16 : 8;
+
+    // Game Boy selecteert maximaal 10 sprites per scanline.
+    struct Sprite {
+        int x;
+        int y;
+        uint8_t tile;
+        uint8_t attributes;
+        int oamIndex;
+    };
+
+    Sprite visibleSprites[10];
+    int visibleCount = 0;
+
+    // OAM bevat 40 sprites, elk 4 bytes.
+    for (int i = 0; i < 40; i++) {
+        int oamAddress = 0xFE00 + i * 4;
+
+        int spriteY = readOAM(oamAddress) - 16;
+        int spriteX = readOAM(oamAddress + 1) - 8;
+
+        uint8_t tile = readOAM(oamAddress + 2);
+        uint8_t attributes = readOAM(oamAddress + 3);
+
+        // raakt sprite scanline?
+        if (y < spriteY || y >= spriteY + spriteHeight)
+            continue;
+
+        if (visibleCount >= 10)
+            break;
+
+        visibleSprites[visibleCount++] = {
+            spriteX,
+            spriteY,
+            tile,
+            attributes,
+            i
+        };
+    }
+
+    for (int screenX = 0; screenX < 160; screenX++) {
+
+        int winningSprite = -1;
+
+        for (int i = 0; i < visibleCount; i++) {
+            const Sprite& sprite = visibleSprites[i];
+
+            if (screenX < sprite.x || screenX >= sprite.x + 8)
+                continue;
+
+            if (winningSprite == -1) {
+                winningSprite = i;
+            }
+            else {
+                const Sprite& currentWinner =
+                    visibleSprites[winningSprite];
+
+                if (sprite.x < currentWinner.x ||
+                    (sprite.x == currentWinner.x &&
+                     sprite.oamIndex < currentWinner.oamIndex)) {
+                    winningSprite = i;
+                }
+            }
+        }
+
+        // Geen sprite op deze pixel
+        if (winningSprite == -1)
+            continue;
+
+        const Sprite& sprite = visibleSprites[winningSprite];
+
+        int pixelX = screenX - sprite.x;
+        int pixelY = y - sprite.y;
+
+        // Attribute bit 5: horizontaal
+        if (sprite.attributes & 0x20)
+            pixelX = 7 - pixelX;
+
+        // Attribute bit 6: verticaal
+        if (sprite.attributes & 0x40)
+            pixelY = spriteHeight - 1 - pixelY;
+
+        uint8_t tileNumber = sprite.tile;
+
+        // Bij 8x16 sprites worden twee tiles gebruikt
+        if (spriteHeight == 16) {
+            tileNumber &= 0xFE;
+
+            if (pixelY >= 8) {
+                tileNumber++;
+                pixelY -= 8;
+            }
+        }
+
+        // Haal de spritepixel uit de tiledata.
+        uint8_t colorIndex = getTilePixel(
+            tileNumber,
+            pixelX,
+            pixelY
+        );
+
+        // Spritekleur 0 = transparant
+        if (colorIndex == 0)
+            continue;
+
+        int framebufferIndex = y * 160 + screenX;
+
+        // bit 7:
+        // niet transparant
+        if (sprite.attributes & 0x80) {
+            if (bgColorIndices_[framebufferIndex] != 0)
+                continue;
+        }
+
+        // bit 4 kiest
+        uint8_t palette =
+            (sprite.attributes & 0x10) ? obp1_ : obp0_;
+
+        uint8_t shade =
+            (palette >> (colorIndex * 2)) & 0x03;
+
+        framebuffer_[framebufferIndex] = shade;
+    }
 }

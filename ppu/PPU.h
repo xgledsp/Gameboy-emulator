@@ -23,8 +23,17 @@ public:
     uint8_t getMode() const;
 
     void renderBackground();
+    void renderScanline();
 
     const std::array<uint8_t, 160 * 144>& getFrameBuffer() const;
+
+    // Nodig om te bepalen of een sprite achter de background hoort. onthoud dus kleurtjes
+    std::array<uint8_t, 160 * 144> bgColorIndices_{};
+
+    uint8_t getInterruptFlags() const;
+    void clearInterruptFlags(uint8_t flags);
+
+    void renderSprites();
 
 private:
     std::array<uint8_t, 0x2000> vram_{};
@@ -46,9 +55,13 @@ private:
 
     uint32_t modeCycles_ = 0;
 
+    uint8_t interruptFlags_ = 0;
+
     void updateMode();
 
     std::array<uint8_t, 160 * 144> framebuffer_{};
 
     uint8_t getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const;
+
+    void renderSpritesOnScanline(int y);
 };
