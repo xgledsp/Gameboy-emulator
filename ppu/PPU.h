@@ -74,6 +74,7 @@ private:
     uint16_t mode3End_ = 252;
     uint16_t pixelX_ = 0;
     bool spritesRendered_ = false;
+    bool windowUsedOnCurrentLine_ = false;
 
     void renderPixel(uint16_t x);
 };

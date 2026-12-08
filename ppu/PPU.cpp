@@ -130,6 +130,12 @@ void PPU::tick(uint32_t cycles) {
             modeCycles_ = 0;
             pixelX_ = 0;
             spritesRendered_ = false;
+
+            if (windowUsedOnCurrentLine_)
+                windowLineCounter_++;
+
+            windowUsedOnCurrentLine_ = false;
+
             ly_++;
 
             // Start VBlank
@@ -140,6 +146,7 @@ void PPU::tick(uint32_t cycles) {
             // Frame afgerond :)
             if (ly_ > 153) {
                 ly_ = 0;
+                windowLineCounter_ = 0;
             }
 
             updateMode();
@@ -331,7 +338,8 @@ void PPU::renderPixel(uint16_t x) {
 
         if (useWindow) {
             worldX = static_cast<int>(x) - windowStartX;
-            worldY = y - wy_;
+            worldY = windowLineCounter_;
+            windowUsedOnCurrentLine_ = true;
 
             mapAddress = (lcdc_ & 0x40)
                 ? 0x9C00
