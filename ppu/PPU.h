@@ -70,4 +70,10 @@ private:
     uint8_t getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const;
 
     void renderSpritesOnScanline(int y);
+
+    uint16_t mode3End_ = 252;
+    uint16_t pixelX_ = 0;
+    bool spritesRendered_ = false;
+
+    void renderPixel(uint16_t x);
 };

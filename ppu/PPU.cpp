@@ -100,23 +100,36 @@ void PPU::tick(uint32_t cycles) {
         return;
 
     while (cycles > 0) {
-        uint32_t remaining = 456 - modeCycles_;
-        uint32_t step = (cycles < remaining) ? cycles : remaining;
+        modeCycles_++;
+        cycles--;
 
-        uint32_t oldModeCycles = modeCycles_;
-        modeCycles_ += step;
-        cycles -= step;
+        // Mode 3 eindigt na de pixeltransfer.
+        mode3End_ = 252 + (scx_ & 0x07);
 
         if (ly_ < 144 &&
-            oldModeCycles < 252 &&
-            modeCycles_ >= 252) {
-            renderScanline();
+            modeCycles_ >= 92 + (scx_ & 0x07) &&
+            modeCycles_ < mode3End_) {
+
+            if (pixelX_ < 160) {
+                renderPixel(pixelX_);
+                pixelX_++;
+            }
+        }
+
+        // Sprites worden na de background pixels toegepast.
+        if (ly_ < 144 &&
+            pixelX_ >= 160 &&
+            !spritesRendered_) {
+            renderSpritesOnScanline(ly_);
+            spritesRendered_ = true;
         }
 
         updateMode();
 
         if (modeCycles_ >= 456) {
             modeCycles_ = 0;
+            pixelX_ = 0;
+            spritesRendered_ = false;
             ly_++;
 
             // Start VBlank
@@ -140,13 +153,15 @@ void PPU::updateMode() {
 
     uint8_t mode;
 
+    mode3End_ = 252 + (scx_ & 0x07);
+
     if (ly_ >= 144) {
         mode = 1;
     }
     else if (modeCycles_ < 80) {
         mode = 2;
     }
-    else if (modeCycles_ < 252) {
+    else if (modeCycles_ < mode3End_) {
         mode = 3;
     }
     else {
@@ -292,6 +307,70 @@ void PPU::renderBackground() {
     }
 }
 
+
+void PPU::renderPixel(uint16_t x) {
+    if (ly_ >= 144 || x >= 160)
+        return;
+
+    int y = ly_;
+    uint8_t colorIndex = 0;
+
+    bool windowEnabled =
+        (lcdc_ & 0x21) == 0x21 &&
+        y >= wy_ &&
+        wx_ <= 166;
+
+    int windowStartX = static_cast<int>(wx_) - 7;
+
+    bool useWindow =
+        windowEnabled &&
+        static_cast<int>(x) >= windowStartX;
+
+    if (lcdc_ & 0x01) {
+        int worldX;
+        int worldY;
+        int mapAddress;
+
+        if (useWindow) {
+            worldX = static_cast<int>(x) - windowStartX;
+            worldY = y - wy_;
+
+            mapAddress = (lcdc_ & 0x40)
+                ? 0x9C00
+                : 0x9800;
+        }
+        else {
+            worldX = (static_cast<int>(x) + scx_) & 0xFF;
+            worldY = (y + scy_) & 0xFF;
+
+            mapAddress = (lcdc_ & 0x08)
+                ? 0x9C00
+                : 0x9800;
+        }
+
+        int tileX = worldX / 8;
+        int tileY = worldY / 8;
+
+        int tileMapAddress =
+            mapAddress + tileY * 32 + tileX;
+
+        uint8_t tileNumber = readVRAM(tileMapAddress);
+
+        colorIndex = getTilePixel(
+            tileNumber,
+            worldX % 8,
+            worldY % 8
+        );
+    }
+
+    uint8_t shade =
+        (bgp_ >> (colorIndex * 2)) & 0x03;
+
+    int framebufferIndex = y * 160 + x;
+
+    framebuffer_[framebufferIndex] = shade;
+    bgColorIndices_[framebufferIndex] = colorIndex;
+}
 
 // Render one visible scanline
 // methode redelijk zelfde als background
@@ -539,3 +618,4 @@ void PPU::renderSpritesOnScanline(int y) {
         framebuffer_[framebufferIndex] = shade;
     }
 }
+
