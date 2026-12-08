@@ -148,8 +148,10 @@ void PPU::tick(uint32_t cycles) {
 }
 
 void PPU::updateMode() {
-    if ((lcdc_ & 0x80) == 0)
+    if ((lcdc_ & 0x80) == 0) {
+        statInterruptLine_ = false;
         return;
+    }
 
     uint8_t mode;
 
@@ -168,8 +170,6 @@ void PPU::updateMode() {
         mode = 0;
     }
 
-    uint8_t oldMode = stat_ & 0x03;
-
     stat_ = (stat_ & 0xFC) | mode;
 
     // LY == LYC coincidence flag
@@ -178,20 +178,18 @@ void PPU::updateMode() {
     else
         stat_ &= ~0x04;
 
-    // STAT interrupts
-    if (mode != oldMode) {
-        if (mode == 0 && (stat_ & 0x08))
-            interruptFlags_ |= 0x02;
+    // Combined STAT interrupt line
+    bool statLine =
+        ((mode == 0) && (stat_ & 0x08)) ||
+        ((mode == 1) && (stat_ & 0x10)) ||
+        ((mode == 2) && (stat_ & 0x20)) ||
+        ((ly_ == lyc_) && (stat_ & 0x40));
 
-        if (mode == 1 && (stat_ & 0x10))
-            interruptFlags_ |= 0x02;
-
-        if (mode == 2 && (stat_ & 0x20))
-            interruptFlags_ |= 0x02;
-    }
-
-    if (ly_ == lyc_ && (stat_ & 0x40))
+    // Interrupt alleen op rising edge
+    if (statLine && !statInterruptLine_)
         interruptFlags_ |= 0x02;
+
+    statInterruptLine_ = statLine;
 }
 
 
