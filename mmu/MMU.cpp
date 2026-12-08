@@ -131,8 +131,6 @@ void MMU::write(uint16_t addr, uint8_t value) {
         return;
     }
 
-    
-    std::cout << "Tried to write to non existant or unimplemented memory adress!";
     return;
 }
 

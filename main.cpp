@@ -128,8 +128,9 @@ int main(int argc, char* argv[])
     // Cartridge
     Cartridge cartridge;
 
-    // if (!cartridge.loadROM(argv[1]))
-    //     return 1;
+    if (!cartridge.loadFromFile(argv[1])) {
+        return 1;
+    }
 
     PPU ppu;
     MMU mmu(cartridge, ppu);
