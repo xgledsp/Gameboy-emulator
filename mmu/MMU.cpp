@@ -48,8 +48,12 @@ uint8_t MMU::read(uint16_t addr) {
         return cart_.read(addr);
 
     //VRAM
-    if (addr >= 0x8000 && addr <= 0x9FFF)
+    if (addr >= 0x8000 && addr <= 0x9FFF) {
+        if (!ppu_.cpuCanAccessVRAM())
+            return 0xFF;
+
         return ppu_.readVRAM(addr);
+    }
 
     //External RAM
     if (addr >= 0xA000 && addr <= 0xBFFF)
@@ -64,8 +68,12 @@ uint8_t MMU::read(uint16_t addr) {
         return wram_[addr - 0xE000];
 
     //OAM
-    if (addr >= 0xFE00 && addr <= 0xFE9F)
+    if (addr >= 0xFE00 && addr <= 0xFE9F) {
+        if (!ppu_.cpuCanAccessOAM())
+            return 0xFF;
+
         return ppu_.readOAM(addr);
+    }
 
     //Interrupt flag
     if (addr == 0xFF0F)
@@ -117,7 +125,9 @@ void MMU::write(uint16_t addr, uint8_t value) {
 
     //VRAM
     if (addr >= 0x8000 && addr <= 0x9FFF) {
-        ppu_.writeVRAM(addr, value);
+        if (ppu_.cpuCanAccessVRAM())
+            ppu_.writeVRAM(addr, value);
+
         return;
     }
 
@@ -141,7 +151,9 @@ void MMU::write(uint16_t addr, uint8_t value) {
 
     //OAM
     if (addr >= 0xFE00 && addr <= 0xFE9F) {
-        ppu_.writeOAM(addr, value);
+        if (ppu_.cpuCanAccessOAM())
+            ppu_.writeOAM(addr, value);
+
         return;
     }
 

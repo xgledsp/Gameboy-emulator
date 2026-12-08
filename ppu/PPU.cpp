@@ -188,6 +188,21 @@ uint8_t PPU::getMode() const {
     return stat_ & 0x03;
 }
 
+bool PPU::cpuCanAccessVRAM() const {
+    if ((lcdc_ & 0x80) == 0)
+        return true;
+
+    return (stat_ & 0x03) != 3;
+}
+
+bool PPU::cpuCanAccessOAM() const {
+    if ((lcdc_ & 0x80) == 0)
+        return true;
+
+    uint8_t mode = stat_ & 0x03;
+    return mode != 2 && mode != 3;
+}
+
 uint8_t PPU::getInterruptFlags() const {
     return interruptFlags_;
 }

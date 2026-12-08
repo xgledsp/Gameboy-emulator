@@ -22,6 +22,9 @@ public:
     uint8_t getLY() const;
     uint8_t getMode() const;
 
+    bool cpuCanAccessVRAM() const;
+    bool cpuCanAccessOAM() const;
+
     void renderBackground();
     void renderScanline();
 
@@ -54,7 +57,7 @@ private:
     uint8_t wx_ = 0;
 
     uint32_t modeCycles_ = 0;
-    
+
     uint8_t windowLineCounter_ = 0;
     bool statInterruptLine_ = false;
 
