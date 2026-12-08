@@ -54,6 +54,9 @@ private:
     uint8_t wx_ = 0;
 
     uint32_t modeCycles_ = 0;
+    
+    uint8_t windowLineCounter_ = 0;
+    bool statInterruptLine_ = false;
 
     uint8_t interruptFlags_ = 0;
 

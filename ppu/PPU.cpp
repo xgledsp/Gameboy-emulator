@@ -103,20 +103,21 @@ void PPU::tick(uint32_t cycles) {
         uint32_t remaining = 456 - modeCycles_;
         uint32_t step = (cycles < remaining) ? cycles : remaining;
 
+        uint32_t oldModeCycles = modeCycles_;
         modeCycles_ += step;
         cycles -= step;
+
+        if (ly_ < 144 &&
+            oldModeCycles < 252 &&
+            modeCycles_ >= 252) {
+            renderScanline();
+        }
 
         updateMode();
 
         if (modeCycles_ >= 456) {
             modeCycles_ = 0;
             ly_++;
-
-            // scanline rendert als rij gecomplete is
-            if (ly_ <= 144) {
-                if (ly_ > 0)
-                    renderScanline();
-            }
 
             // Start VBlank
             if (ly_ == 144) {
@@ -177,7 +178,6 @@ void PPU::updateMode() {
     if (ly_ == lyc_ && (stat_ & 0x40))
         interruptFlags_ |= 0x02;
 }
-
 
 
 uint8_t PPU::getLY() const {
@@ -417,6 +417,7 @@ void PPU::renderSpritesOnScanline(int y) {
     for (int screenX = 0; screenX < 160; screenX++) {
 
         int winningSprite = -1;
+        int winningColor = 0;
 
         for (int i = 0; i < visibleCount; i++) {
             const Sprite& sprite = visibleSprites[i];
@@ -424,8 +425,36 @@ void PPU::renderSpritesOnScanline(int y) {
             if (screenX < sprite.x || screenX >= sprite.x + 8)
                 continue;
 
+            int pixelX = screenX - sprite.x;
+            int pixelY = y - sprite.y;
+
+            if (sprite.attributes & 0x20)
+                pixelX = 7 - pixelX;
+
+            if (sprite.attributes & 0x40)
+                pixelY = spriteHeight - 1 - pixelY;
+
+            uint8_t tileNumber = sprite.tile;
+
+            if (spriteHeight == 16) {
+                tileNumber &= 0xFE;
+
+                if (pixelY >= 8) {
+                    tileNumber++;
+                    pixelY -= 8;
+                }
+            }
+
+            uint8_t colorIndex =
+                getTilePixel(tileNumber, pixelX, pixelY);
+
+            // Transparante pixels tellen niet mee als winnaar.
+            if (colorIndex == 0)
+                continue;
+
             if (winningSprite == -1) {
                 winningSprite = i;
+                winningColor = colorIndex;
             }
             else {
                 const Sprite& currentWinner =
@@ -433,13 +462,14 @@ void PPU::renderSpritesOnScanline(int y) {
 
                 if (sprite.x < currentWinner.x ||
                     (sprite.x == currentWinner.x &&
-                     sprite.oamIndex < currentWinner.oamIndex)) {
+                    sprite.oamIndex < currentWinner.oamIndex)) {
                     winningSprite = i;
+                    winningColor = colorIndex;
                 }
             }
         }
 
-        // Geen sprite op deze pixel
+        //geen sprite op deze
         if (winningSprite == -1)
             continue;
 
@@ -469,11 +499,7 @@ void PPU::renderSpritesOnScanline(int y) {
         }
 
         // Haal de spritepixel uit de tiledata.
-        uint8_t colorIndex = getTilePixel(
-            tileNumber,
-            pixelX,
-            pixelY
-        );
+        uint8_t colorIndex = winningColor;
 
         // Spritekleur 0 = transparant
         if (colorIndex == 0)
