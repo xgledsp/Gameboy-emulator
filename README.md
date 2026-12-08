@@ -34,7 +34,4 @@ g++ pixeltest.cpp window/Window.cpp $(sdl2-config --cflags) -o pixeltest -lSDL2
 
 
 ## huidige testmain met ppu link test
-g++ main.cpp window/Window.cpp ppu/PPU.cpp \
-$(sdl2-config --cflags) \
--o ppu_test \
--lSDL2
+g++ -std=c++17 main.cpp cpu/CPU.cpp mmu/MMU.cpp ppu/PPU.cpp cartridge/Cartridge.cpp window/Window.cpp joypad/Joypad.cpp $(pkg-config --cflags --libs sdl2) -o gbe

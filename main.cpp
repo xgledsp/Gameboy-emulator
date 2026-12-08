@@ -111,6 +111,7 @@
 #include "mmu/MMU.h"
 #include "ppu/PPU.h"
 #include "cartridge/Cartridge.h"
+#include "joypad/Joypad.h"
 #include "window/Window.h"
 
 #include <SDL2/SDL.h>
@@ -133,7 +134,8 @@ int main(int argc, char* argv[])
     }
 
     PPU ppu;
-    MMU mmu(cartridge, ppu);
+    Joypad joypad;
+    MMU mmu(cartridge, ppu, joypad);
     CPU cpu(mmu);
     Window window("Game Boy Emulator");
 
@@ -153,14 +155,26 @@ int main(int argc, char* argv[])
     while (window.isOpen()) {
         window.processEvents();
 
+        const Uint8* keys = SDL_GetKeyboardState(nullptr);
+
+        joypad.setButton(Joypad::Button::Right, keys[SDL_SCANCODE_RIGHT] != 0);
+        joypad.setButton(Joypad::Button::Left, keys[SDL_SCANCODE_LEFT] != 0);
+        joypad.setButton(Joypad::Button::Up, keys[SDL_SCANCODE_UP] != 0);
+        joypad.setButton(Joypad::Button::Down, keys[SDL_SCANCODE_DOWN] != 0);
+        joypad.setButton(Joypad::Button::A, keys[SDL_SCANCODE_X] != 0);
+        joypad.setButton(Joypad::Button::B, keys[SDL_SCANCODE_Z] != 0);
+        joypad.setButton(Joypad::Button::Start, keys[SDL_SCANCODE_C] != 0);
+        joypad.setButton(Joypad::Button::Select, keys[SDL_SCANCODE_V] != 0);
+
         // CPU voert instructie uit
         int cycles = cpu.step();
 
         if (cycles <= 0)
             cycles = 4;
 
-        // CPU-cycles worden doorgegeven aan de PPU
+        // CPU-cycles worden doorgegeven aan de PPU en de timer
         ppu.tick(static_cast<uint32_t>(cycles));
+        mmu.tick(static_cast<uint32_t>(cycles));
 
         frameCycles += static_cast<uint32_t>(cycles);
 
@@ -173,8 +187,7 @@ int main(int argc, char* argv[])
         }
 
         // Presenteren naar de framebuffer/Vblank
-        if (frameCycles >= CYCLES_PER_FRAME ||
-            (mmu.getIf() & 0x01)) {
+        if (frameCycles >= CYCLES_PER_FRAME) {
 
             window.render(ppu.getFrameBuffer());
 

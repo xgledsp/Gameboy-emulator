@@ -3,8 +3,43 @@
 
 #include "../cartridge/Cartridge.h"
 #include "../ppu/PPU.h"
+#include "../joypad/Joypad.h"
 
-MMU::MMU(Cartridge& cart, PPU& ppu) : cart_(cart), ppu_(ppu) {}
+MMU::MMU(Cartridge& cart, PPU& ppu, Joypad& joypad)
+    : cart_(cart), ppu_(ppu), joypad_(joypad) {}
+
+void MMU::tick(uint32_t cycles) {
+    if (joypad_.takeInterrupt()) {
+        if_ |= 0b0001'0000; //joypad interrupt
+    }
+
+    for (uint32_t i = 0; i < cycles; ++i) {
+        uint16_t oldCounter = divCounter_;
+        ++divCounter_;
+
+        if ((tac_ & 0b0000'0100) == 0) {
+            continue;
+        }
+
+        uint8_t bit;
+        switch (tac_ & 0b0000'0011) {
+            case 0: bit = 9; break; //4096 Hz
+            case 1: bit = 3; break; //262144 Hz
+            case 2: bit = 5; break; //65536 Hz
+            default: bit = 7; break; //16384 Hz
+        }
+
+        const uint16_t mask = uint16_t(1u << bit);
+        if ((oldCounter & mask) != 0 && (divCounter_ & mask) == 0) {
+            if (tima_ == 0xFF) {
+                tima_ = tma_;
+                if_ |= 0b0000'0100; //timer interrupt
+            } else {
+                ++tima_;
+            }
+        }
+    }
+}
 
 //https://gbdev.io/pandocs/Memory_Map.html
 uint8_t MMU::read(uint16_t addr) {
@@ -35,6 +70,26 @@ uint8_t MMU::read(uint16_t addr) {
     //Interrupt flag
     if (addr == 0xFF0F)
         return getIf();
+
+    //Serial
+    if (addr == 0xFF01)
+        return sb_;
+    if (addr == 0xFF02)
+        return sc_;
+
+    //Timer
+    if (addr >= 0xFF04 && addr <= 0xFF07) {
+        switch (addr) {
+            case 0xFF04: return uint8_t(divCounter_ >> 8);
+            case 0xFF05: return tima_;
+            case 0xFF06: return tma_;
+            case 0xFF07: return uint8_t(tac_ | 0b1111'1000);
+        }
+    }
+
+    //Joypad
+    if (addr == 0xFF00)
+        return joypad_.read();
 
     //https://gbdev.io/pandocs/Memory_Map.html#io-registers
     //LCD and DMG
@@ -93,6 +148,36 @@ void MMU::write(uint16_t addr, uint8_t value) {
     //Interrupt flag
     if (addr == 0xFF0F) {
         setIf(value);
+        return;
+    }
+
+    //Serial
+    if (addr == 0xFF01) {
+        sb_ = value;
+        return;
+    }
+    if (addr == 0xFF02) {
+        sc_ = value & 0b0111'1111;
+        if (value & 0b1000'0000) {
+            std::cout << char(sb_) << std::flush;
+        }
+        return;
+    }
+
+    //Timer
+    if (addr >= 0xFF04 && addr <= 0xFF07) {
+        switch (addr) {
+            case 0xFF04: divCounter_ = 0; break;
+            case 0xFF05: tima_ = value; break;
+            case 0xFF06: tma_ = value; break;
+            case 0xFF07: tac_ = value & 0b0000'0111; break;
+        }
+        return;
+    }
+
+    //Joypad
+    if (addr == 0xFF00) {
+        joypad_.writeSelectReadMode(value);
         return;
     }
 
