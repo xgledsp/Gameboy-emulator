@@ -67,7 +67,7 @@ private:
 
     std::array<uint8_t, 160 * 144> framebuffer_{};
 
-    uint8_t getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const;
+    uint8_t getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y, bool sprite = false) const;
 
     void renderSpritesOnScanline(int y);
 

@@ -234,7 +234,7 @@ void PPU::clearInterruptFlags(uint8_t flags) {
 
 // tile
 
-uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const {
+uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y, bool sprite) const {
     if (x >= 8 || y >= 8)
     {
         return 0;
@@ -243,7 +243,7 @@ uint8_t PPU::getTilePixel(uint8_t tileNumber, uint8_t x, uint8_t y) const {
     int tileAddress;
 
     // uitzoeken waar de tile begint. dan controlleert bit 4 van LCDC
-    if (lcdc_ & 0x10) {
+    if (sprite || (lcdc_ & 0x10)) {
         tileAddress = 0x8000 + tileNumber * 16;
     }
     else {
@@ -546,7 +546,7 @@ void PPU::renderSpritesOnScanline(int y) {
             }
 
             uint8_t colorIndex =
-                getTilePixel(tileNumber, pixelX, pixelY);
+                getTilePixel(tileNumber, pixelX, pixelY, true);
 
             // Transparante pixels tellen niet mee als winnaar.
             if (colorIndex == 0)
